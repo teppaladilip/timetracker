@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Self Attendance &amp; OT &bull; Sheetfed Offset</title>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+    :root {
+      --bg-main: #060d19;
+      --bg-card: #0d182b;
+      --bg-input: #071020;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --border-glow: rgba(59, 130, 246, 0.34);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-blue: #2563eb;
+      --accent-green: #22c55e;
+      --accent-amber: #f59e0b;
+      --accent-red: #f87171;
+      --accent-cyan: #38bdf8;
+    }
+    body {
+      margin: 0;
+      padding: 0 0 42px 0;
+      background: radial-gradient(circle at top, #0c1c36 0%, var(--bg-main) 55%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app-wrap {
+      width: 100%;
+      max-width: 580px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .app-title {
+      font-size: 20px;
+      font-weight: 800;
+      margin: 0 0 2px 0;
+      letter-spacing: -0.3px;
+      color: #ffffff;
+    }
+    .app-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+    .live-clock-pill {
+      background: var(--bg-card);
+      border: 1px solid var(--border-glow);
+      border-radius: 10px;
+      padding: 5px 9px;
+      text-align: right;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .live-clock-time {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #93c5fd;
+      font-variant-numeric: tabular-nums;
+    }
+    .live-clock-date {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .cycle-bar {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .cycle-nav-btn {
+      width: 34px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid rgba(96, 165, 250, 0.25);
+      background: #172a46;
+      color: #93c5fd;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .cycle-label {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      text-align: center;
+      flex: 1;
+      min-width: 0;
+    }
+    /* Responsive top inputs so Paid Leaves NEVER overflows screen */
+    .top-inputs-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+      width: 100%;
+    }
+    .inline-pill {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 11px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+      width: 100%;
+    }
+    .inline-pill label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .inline-pill input {
+      width: 66px;
+      min-width: 56px;
+      max-width: 72px;
+      flex-shrink: 0;
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 7px;
+      padding: 5px 6px;
+      font-size: 13.5px;
+      font-weight: 700;
+      text-align: right;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .btn-pdf {
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+      border: none;
+      border-radius: 9px;
+      padding: 10px 13px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+    }
+    .btn-ghost {
+      background: #13233c;
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .hero-salary {
+      background: linear-gradient(145deg, #0f2647 0%, #0a182d 100%);
+      border: 1px solid rgba(59, 130, 246, 0.38);
+      border-radius: 16px;
+      padding: 15px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+    .hero-kicker {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      color: #93c5fd;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    .hero-amount {
+      font-size: 32px;
+      font-weight: 800;
+      color: #ffffff;
+      margin: 0 0 6px 0;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .hero-formula {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      margin-bottom: 13px;
+    }
+    .hero-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .hero-mini-box {
+      background: rgba(6, 13, 25, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 10px;
+      padding: 8px 8px;
+      min-width: 0;
+    }
+    .hero-mini-title {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+    .hero-mini-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-green);
+    }
+    .stats-2col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 9px;
+      margin-bottom: 10px;
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 13px;
+      padding: 11px;
+      min-width: 0;
+    }
+    .stat-label {
+      font-size: 9.8px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    .stat-big {
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    .c-green { color: var(--accent-green); }
+    .c-amber { color: var(--accent-amber); }
+    .c-white { color: var(--text-main); }
+    .c-red { color: var(--accent-red); }
+    .c-cyan { color: var(--accent-cyan); }
+    .stat-sub {
+      font-size: 10.8px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+    .grace-bar-wrap {
+      width: 100%;
+      height: 6px;
+      background: #071020;
+      border-radius: 99px;
+      overflow: hidden;
+      margin: 5px 0 5px 0;
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .grace-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #22c55e, #38bdf8);
+      border-radius: 99px;
+      transition: width 0.25s ease;
+    }
+    .grace-bar-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .grace-bar-fill.over { background: linear-gradient(90deg, #ef4444, #f87171); }
+
+    /* Day Log Card */
+    .daylog-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 15px;
+      padding: 13px;
+      margin-bottom: 12px;
+    }
+    .daylog-header-title {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: #ffffff;
+      margin: 0 0 10px 0;
+    }
+    .daylog-nav-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+    .daylog-nav-row select {
+      background: var(--bg-input);
+      color: #f8fafc;
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 9px;
+      padding: 8px 9px;
+      font-size: 13px;
+      font-weight: 700;
+      min-height: 40px;
+      min-width: 0;
+    }
+    .nav-pill-btn {
+      background: #132540;
+      color: #93c5fd;
+      border: 1px solid rgba(96, 165, 250, 0.28);
+      border-radius: 9px;
+      padding: 0 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 40px;
+      white-space: nowrap;
+    }
+    .nav-pill-btn.active {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #3b82f6;
+    }
+    .day-card-inner {
+      background: linear-gradient(180deg, #101e36 0%, #0b1629 100%);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 13px;
+      padding: 12px;
+    }
+    .day-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 11px;
+    }
+    .day-card-date {
+      font-size: 16px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .shift-badge {
+      background: rgba(37, 99, 235, 0.2);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      color: #7dd3fc;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 99px;
+    }
+    .shift-badge.swapped {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+    .field-group {
+      margin-bottom: 10px;
+    }
+    .field-label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+    .full-select, .full-input {
+      width: 100%;
+      background: var(--bg-input);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 9px;
+      padding: 9px 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      min-height: 41px;
+    }
+    .manual-box {
+      background: rgba(7, 16, 32, 0.78);
+      border: 1px dashed rgba(245, 158, 11, 0.45);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .manual-grid-3 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+      gap: 7px;
+    }
+    .manual-grid-3 input {
+      width: 100%;
+      background: #0d182b;
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 7px;
+      padding: 7px 6px;
+      font-size: 13px;
+      font-weight: 700;
+      min-height: 38px;
+    }
+    .btn-change-shift {
+      width: 100%;
+      background: linear-gradient(135deg, #1b2d4b 0%, #14223a 100%);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.38);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 41px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .punch-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .punch-row input[type="time"] {
+      width: 100%;
+      background: var(--bg-input);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 15px;
+      font-weight: 700;
+      min-height: 42px;
+    }
+    .btn-now {
+      background: #173054;
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 9px;
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      min-height: 42px;
+      letter-spacing: 0.5px;
+    }
+    .day-calc-strip {
+      margin-top: 10px;
+      background: rgba(6, 13, 25, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 9px;
+      padding: 9px 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    .tag-ok { color: var(--accent-green); font-weight: 700; }
+    .tag-warn { color: var(--accent-amber); font-weight: 700; }
+    .tag-bad { color: var(--accent-red); font-weight: 700; }
+    .tag-info { color: var(--accent-cyan); font-weight: 700; }
+
+    /* Full Cycle Table */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin-top: 10px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+    }
+    th {
+      text-align: left;
+      color: var(--text-muted);
+      font-size: 10.5px;
+      padding: 7px 5px;
+      border-bottom: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+    td {
+      padding: 7px 5px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      vertical-align: middle;
+    }
+    .sun-row { background: rgba(37, 99, 235, 0.08); }
+    .active-row { background: rgba(56, 189, 248, 0.12); }
+    td select, td input[type="time"] {
+      background: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 6px;
+      padding: 5px 6px;
+      font-size: 12px;
+      min-height: 32px;
+    }
+    td input[type="time"] {
+      width: 92px;
+      font-weight: 600;
+    }
+    .ot-cell { text-align: right; font-weight: 700; color: var(--accent-amber); white-space: nowrap; }
+    .late-cell { text-align: right; font-weight: 700; color: var(--accent-red); white-space: nowrap; }
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 13px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <div class="header-row">
+      <div>
+        <h1 class="app-title">Self Attendance &amp; OT</h1>
+        <p class="app-sub">Morning &bull; Night &bull; General &bull; Manual &bull; 26th&ndash;25th Cycle</p>
+      </div>
+      <div class="live-clock-pill">
+        <div class="live-clock-time" id="liveClockTime">--:--:--</div>
+        <div class="live-clock-date" id="liveClockDate">Today</div>
+      </div>
+    </div>
+
+    <div class="cycle-bar">
+      <button type="button" class="cycle-nav-btn" onclick="shiftCycle(-1)" title="Previous Cycle">&#9664;</button>
+      <div class="cycle-label" id="cycleRangeLabel">26 Nov 2026 &ndash; 25 Dec 2026</div>
+      <button type="button" class="cycle-nav-btn" onclick="shiftCycle(1)" title="Next Cycle">&#9654;</button>
+    </div>
+
+    <div class="top-inputs-row">
+      <div class="inline-pill">
+        <label for="oneDaySalaryInput">1-Day &#8377;</label>
+        <input type="number" id="oneDaySalaryInput" value="1040" min="0" step="10" oninput="onTopInputsChange()" />
+      </div>
+      <div class="inline-pill">
+        <label for="paidLeavesInput">Paid Leaves</label>
+        <input type="number" id="paidLeavesInput" value="0" min="0" step="0.5" oninput="onTopInputsChange()" />
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="btn-pdf" id="pdfDownloadBtn" onclick="downloadFullPdf()">&#8595; Download Monthly PDF</button>
+      <button type="button" class="btn-ghost" onclick="resetCurrentCycle()">Clear Cycle</button>
+    </div>
+
+    <div class="hero-salary">
+      <div class="hero-kicker">ESTIMATED NET EARNINGS</div>
+      <div class="hero-amount" id="heroNetSalary">&#8377;0</div>
+      <div class="hero-formula" id="heroFormula">Base &#8377;0 + OT &#8377;0 &minus; Late &#8377;0</div>
+      <div class="hero-mini-grid">
+        <div class="hero-mini-box">
+          <div class="hero-mini-title">Payable Days</div>
+          <div class="hero-mini-val" id="miniPayableDays">0.0</div>
+        </div>
+        <div class="hero-mini-box">
+          <div class="hero-mini-title">Leaves Left</div>
+          <div class="hero-mini-val" id="miniLeavesLeft">0 / 0</div>
+        </div>
+        <div class="hero-mini-box">
+          <div class="hero-mini-title">Total OT</div>
+          <div class="hero-mini-val" id="miniTotalOt">0.0 hrs</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats-2col">
+      <div class="stat-card">
+        <div class="stat-label">ATTENDANCE BREAKDOWN</div>
+        <div class="stat-big c-green" id="statAttDays">0.0 Days</div>
+        <div class="stat-sub" id="statAttCounts">0 P &bull; 0 HD &bull; 0 PL &bull; 0 Sun &bull; 0 Sun+OT &bull; 0 Abs</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">PAID LEAVES BALANCE</div>
+        <div class="stat-big c-white" id="statLeavesLeftBig">0 Left</div>
+        <div class="stat-sub" id="statLeavesDetail">0 used of 0 given (covers Absent)</div>
+      </div>
+    </div>
+
+    <div class="stats-2col">
+      <div class="stat-card">
+        <div class="stat-label">OVERTIME (OT)</div>
+        <div class="stat-big c-amber" id="statOtHoursBig">0.0 hrs</div>
+        <div class="stat-sub" id="statOtPaySub">+&#8377;0 OT Pay (&#8377;130/hr)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">120-MIN MONTHLY GRACE</div>
+        <div class="stat-big c-cyan" id="statGraceLeftBig">120m Left</div>
+        <div class="grace-bar-wrap"><div class="grace-bar-fill" id="graceBarFill" style="width: 100%;"></div></div>
+        <div class="stat-sub" id="statGraceSub">0m used of 120m free buffer</div>
+      </div>
+    </div>
+
+    <div class="stats-2col">
+      <div class="stat-card">
+        <div class="stat-label">LATE DEDUCTION AMOUNT</div>
+        <div class="stat-big c-red" id="statLateDedBig">&#8377;0</div>
+        <div class="stat-sub" id="statLateDedSub">0m chargeable after 120m grace</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">LATE HOURS / MINS</div>
+        <div class="stat-big c-white" id="statLateHoursBig">0.00 hrs</div>
+        <div class="stat-sub" id="statLateMinsSub">Total late: 0m &bull; OT separate</div>
+      </div>
+    </div>
+
+    <!-- Day Log Card -->
+    <div class="daylog-panel">
+      <div class="daylog-header-title" id="dayLogHeader">Day Log: 14 Dec (Mon)</div>
+      <div class="daylog-nav-row">
+        <select id="dateSelectDropdown" onchange="onSelectDateIndex(this.value)"></select>
+        <button type="button" class="nav-pill-btn" onclick="jumpToToday()">Today</button>
+        <button type="button" class="nav-pill-btn" id="fullCycleToggleBtn" onclick="toggleFullCycle()">Full Cycle</button>
+      </div>
+
+      <div id="singleDayEditor"></div>
+
+      <div id="fullCycleTableWrap" class="table-wrap" style="display:none;">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Status</th>
+              <th>Shift</th>
+              <th>In</th>
+              <th>Out</th>
+              <th style="text-align:right;">OT</th>
+              <th style="text-align:right;">Late</th>
+            </tr>
+          </thead>
+          <tbody id="fullCycleTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Shift, Half-Day, Sunday &amp; OT Rules</div>
+      <div class="stat-sub">
+        &bull; <strong>Morning (08:00&ndash;16:30):</strong> Full day if In &le; <strong>10:00 AM</strong> (08:01&ndash;10:00 uses 120m late grace). In <strong>&ge; 10:01 AM</strong> (12:00 PM half-day start) OR early out before 4h duty = <strong>Half Day (0.5d)</strong>. OT starts <strong>5:30 PM</strong>.<br/>
+        &bull; <strong>Night (16:30&ndash;01:00):</strong> Full day if In &le; <strong>06:30 PM</strong>. In <strong>&ge; 06:31 PM</strong> (08:30 PM half-day start) OR early out before 4h duty = <strong>Half Day (0.5d)</strong>. OT starts <strong>2:00 AM</strong>.<br/>
+        &bull; <strong>General (09:30&ndash;18:00):</strong> Full day if In &le; <strong>11:30 AM</strong>. In <strong>&ge; 11:31 AM</strong> (02:00 PM half-day start) OR early out before 4h duty = <strong>Half Day (0.5d)</strong>. OT starts <strong>7:00 PM</strong>.<br/>
+        &bull; <strong>4-Hour Half-Day Duty Rule:</strong> Leaving early counts as <strong>Half Day (0.5d)</strong> only if you complete at least <strong>4 hours</strong> (e.g. In 08:00 &rarr; Out &ge; 12:00; In 08:10 &rarr; Out &ge; 12:10); less than 4h = <strong>Absent</strong>.<br/>
+        &bull; <strong>Sunday Sandwich Rule:</strong> Sunday is a <strong>Paid Sunday (1.0d)</strong> only if you are NOT absent on <strong>both</strong> Saturday and Monday. If both Saturday and Monday are Absent, Sunday becomes <strong>Unpaid Sunday (0d)</strong>.<br/>
+        &bull; <strong>Manual Shift:</strong> Select <em>Manual Shift</em> in Shift dropdown to enter custom shift start/end times and manual late hours.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "dilip_self_attendance_v7";
+    const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+    const SHIFTS = {
+      Morning: {
+        key: "Morning",
+        label: "Morning Shift (8:00 AM–4:30 PM)",
+        badge: "Morning (8:00 AM–4:30 PM)",
+        startMin: 8 * 60,           // 08:00
+        lateCutoffMin: 10 * 60,     // 10:00 (up to 10:00 = full day with late mins; 10:01+ = Half Day)
+        hdStartMin: 12 * 60,        // 12:00
+        endMin: 16 * 60 + 30,       // 16:30
+        otStartMin: 17 * 60 + 30,   // 17:30 (1h buffer after 16:30)
+        otStartStr: "5:30 PM"
+      },
+      Night: {
+        key: "Night",
+        label: "Night Shift (4:30 PM–1:00 AM)",
+        badge: "Night (4:30 PM–1:00 AM)",
+        startMin: 16 * 60 + 30,     // 16:30
+        lateCutoffMin: 18 * 60 + 30,// 18:30 (up to 6:30 PM = full day with late mins; 6:31 PM+ = Half Day)
+        hdStartMin: 20 * 60 + 30,   // 20:30 (8:30 PM)
+        endMin: 25 * 60,            // 01:00 (+1d)
+        otStartMin: 26 * 60,        // 02:00 (+1d)
+        otStartStr: "2:00 AM"
+      },
+      General: {
+        key: "General",
+        label: "General Shift (9:30 AM–6:00 PM)",
+        badge: "General (9:30 AM–6:00 PM)",
+        startMin: 9 * 60 + 30,      // 09:30
+        lateCutoffMin: 11 * 60 + 30,// 11:30 (up to 11:30 AM = full day with late mins; 11:31 AM+ = Half Day)
+        hdStartMin: 14 * 60,        // 14:00 (2:00 PM)
+        endMin: 18 * 60,            // 18:00
+        otStartMin: 19 * 60,        // 19:00
+        otStartStr: "7:00 PM"
+      },
+      Manual: {
+        key: "Manual",
+        label: "Manual Shift (Custom Timings)",
+        badge: "Manual Shift (Custom)",
+        startMin: 8 * 60,
+        lateCutoffMin: 10 * 60,
+        hdStartMin: 12 * 60,
+        endMin: 18 * 60,
+        otStartMin: 19 * 60,
+        otStartStr: "+1h after End"
+      }
+    };
+
+    const STATUS_OPTIONS = [
+      { value: "", label: "-- Select --" },
+      { value: "Present", label: "Present (Full Day)" },
+      { value: "Half Day", label: "Half Day (0.5 Day)" },
+      { value: "Absent", label: "Absent" },
+      { value: "Paid Sunday", label: "Paid Sunday" },
+      { value: "Paid Sunday & OT", label: "Paid Sunday & OT" }
+    ];
+
+    let cycleEndYear = 2026;
+    let cycleEndMonth = 11; // Dec 2026 => 26 Nov 2026 – 25 Dec 2026
+    let cycleRows = [];
+    let selectedIdx = 0;
+    let showFullCycle = false;
+
+    function updateLiveClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const ss = String(now.getSeconds()).padStart(2, "0");
+      const tEl = document.getElementById("liveClockTime");
+      const dEl = document.getElementById("liveClockDate");
+      if (tEl) tEl.textContent = `${hh}:${mm}:${ss}`;
+      if (dEl) dEl.textContent = `${DAYS_SHORT[now.getDay()]}, ${now.getDate()} ${MONTHS_SHORT[now.getMonth()]}`;
+    }
+
+    function getCurrentHm() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function parseHm(str) {
+      if (!str || !str.includes(":")) return null;
+      const [h, m] = str.split(":").map(Number);
+      if (Number.isNaN(h) || Number.isNaN(m)) return null;
+      return h * 60 + m;
+    }
+
+    function getCycleKey() {
+      return `${cycleEndYear}-${String(cycleEndMonth + 1).padStart(2, "0")}`;
+    }
+
+    function loadSaved() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveState() {
+      try {
+        const st = loadSaved() || { cycles: {}, oneDaySalary: 1040, paidLeaves: 0 };
+        st.oneDaySalary = parseFloat(document.getElementById("oneDaySalaryInput").value) || 0;
+        st.paidLeaves = parseFloat(document.getElementById("paidLeavesInput").value) || 0;
+        st.lastCycle = { year: cycleEndYear, month: cycleEndMonth };
+        st.cycles[getCycleKey()] = cycleRows;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      } catch (e) {}
+    }
+
+    function buildCycleDates(endYear, endMonth) {
+      const startDt = new Date(endYear, endMonth - 1, 26);
+      const endDt = new Date(endYear, endMonth, 25);
+      const label = `${startDt.getDate()} ${MONTHS_SHORT[startDt.getMonth()]} ${startDt.getFullYear()} – ${endDt.getDate()} ${MONTHS_SHORT[endDt.getMonth()]} ${endDt.getFullYear()}`;
+      document.getElementById("cycleRangeLabel").textContent = label;
+
+      const rows = [];
+      const cur = new Date(startDt);
+      while (cur <= endDt) {
+        const isSun = cur.getDay() === 0;
+        const dd = String(cur.getDate()).padStart(2, "0");
+        const mm = String(cur.getMonth() + 1).padStart(2, "0");
+        const yyyy = cur.getFullYear();
+        rows.push({
+          iso: `${yyyy}-${mm}-${dd}`,
+          ddmmyyyy: `${dd}/${mm}/${yyyy}`,
+          shortLabel: `${cur.getDate()} ${MONTHS_SHORT[cur.getMonth()]} (${DAYS_SHORT[cur.getDay()]})`,
+          tableLabel: `${DAYS_SHORT[cur.getDay()]} ${cur.getDate()} ${MONTHS_SHORT[cur.getMonth()]}`,
+          isSun,
+          status: isSun ? "Paid Sunday" : "",
+          regularShift: "Morning",
+          activeShift: "Morning",
+          inTime: "",
+          outTime: "",
+          manualStart: "08:00",
+          manualEnd: "18:00",
+          manualLateHrs: "",
+          note: ""
+        });
+        cur.setDate(cur.getDate() + 1);
+      }
+      return rows;
+    }
+
+    function initCycle(restoreLast) {
+      const saved = loadSaved();
+      if (saved) {
+        if (saved.oneDaySalary !== undefined) {
+          document.getElementById("oneDaySalaryInput").value = saved.oneDaySalary;
+        }
+        if (saved.paidLeaves !== undefined) {
+          document.getElementById("paidLeavesInput").value = saved.paidLeaves;
+        }
+        if (restoreLast && saved.lastCycle) {
+          cycleEndYear = saved.lastCycle.year;
+          cycleEndMonth = saved.lastCycle.month;
+        }
+      }
+
+      const fresh = buildCycleDates(cycleEndYear, cycleEndMonth);
+      const key = getCycleKey();
+      if (saved && saved.cycles && Array.isArray(saved.cycles[key]) && saved.cycles[key].length === fresh.length) {
+        cycleRows = saved.cycles[key];
+      } else {
+        cycleRows = fresh;
+      }
+
+      selectTodayOrFirst();
+      renderAll();
+    }
+
+    function selectTodayOrFirst() {
+      const now = new Date();
+      const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const found = cycleRows.findIndex((r) => r.iso === todayIso);
+      selectedIdx = found >= 0 ? found : 0;
+    }
+
+    function jumpToToday() {
+      const now = new Date();
+      const targetYear = now.getDate() >= 26 ? (now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear()) : now.getFullYear();
+      const targetMonth = now.getDate() >= 26 ? (now.getMonth() + 1) % 12 : now.getMonth();
+      if (targetYear !== cycleEndYear || targetMonth !== cycleEndMonth) {
+        saveState();
+        cycleEndYear = targetYear;
+        cycleEndMonth = targetMonth;
+        initCycle(false);
+      } else {
+        selectTodayOrFirst();
+        renderAll();
+      }
+    }
+
+    function shiftCycle(delta) {
+      saveState();
+      const dt = new Date(cycleEndYear, cycleEndMonth + delta, 1);
+      cycleEndYear = dt.getFullYear();
+      cycleEndMonth = dt.getMonth();
+      initCycle(false);
+      saveState();
+    }
+
+    function resetCurrentCycle() {
+      cycleRows = buildCycleDates(cycleEndYear, cycleEndMonth);
+      renderAll();
+      saveState();
+    }
+
+    function toggleFullCycle() {
+      showFullCycle = !showFullCycle;
+      const btn = document.getElementById("fullCycleToggleBtn");
+      const wrap = document.getElementById("fullCycleTableWrap");
+      if (btn) {
+        btn.classList.toggle("active", showFullCycle);
+        btn.textContent = showFullCycle ? "Hide Full Cycle" : "Full Cycle";
+      }
+      if (wrap) {
+        wrap.style.display = showFullCycle ? "block" : "none";
+      }
+      renderAll();
+    }
+
+    function onSelectDateIndex(val) {
+      selectedIdx = parseInt(val, 10) || 0;
+      renderAll();
+    }
+
+    // Check Sunday Sandwich Rule:
+    // If Saturday (idx - 1) AND Monday (idx + 1) are both effectively Absent (including <4h worked), Sunday is UNPAID.
+    // If either Saturday OR Monday is worked/present/half-day/paid-leave, Sunday stays PAID.
+    function isDayEffectivelyAbsent(idx) {
+      if (idx < 0 || idx >= cycleRows.length) return false;
+      const r = cycleRows[idx];
+      if (!r || r.isSun) return false;
+      if (r.status === "Absent") return true;
+      if (r.status === "Present" || r.status === "Half Day") {
+        const res = evaluateDayRaw(r);
+        return res.effectiveStatus === "Absent";
+      }
+      return false;
+    }
+
+    function evaluateDayRaw(row) {
+      const inM = parseHm(row.inTime);
+      const outM = parseHm(row.outTime);
+
+      if (!row.status) {
+        return {
+          effectiveStatus: "",
+          dayCredit: 0,
+          otHours: 0,
+          lateMins: 0,
+          earlyMins: 0,
+          summaryHtml: `Not marked yet — punch In/Out or select attendance`
+        };
+      }
+
+      if (row.status === "Absent") {
+        return {
+          effectiveStatus: "Absent",
+          dayCredit: 0,
+          otHours: 0,
+          lateMins: 0,
+          earlyMins: 0,
+          summaryHtml: `<span class="tag-bad">Absent (uses Paid Leave if available)</span>`
+        };
+      }
+
+      if (row.status === "Paid Sunday") {
+        return {
+          effectiveStatus: "Paid Sunday",
+          dayCredit: 1.0,
+          otHours: 0,
+          lateMins: 0,
+          earlyMins: 0,
+          summaryHtml: `<span class="tag-info">Paid Sunday Week-Off (1.0 day)</span>`
+        };
+      }
+
+      if (row.status === "Paid Sunday & OT") {
+        if (inM === null || outM === null) {
+          return {
+            effectiveStatus: "Paid Sunday & OT",
+            dayCredit: 1.0,
+            otHours: 0,
+            lateMins: 0,
+            earlyMins: 0,
+            summaryHtml: `Paid Sunday active — enter In &amp; Out time for Sunday OT`
+          };
+        }
+        let endNorm = outM;
+        if (endNorm <= inM) endNorm += 1440;
+        const workedMins = endNorm - inM;
+        if (workedMins < 60) {
+          return {
+            effectiveStatus: "Paid Sunday & OT",
+            dayCredit: 1.0,
+            otHours: 0,
+            lateMins: 0,
+            earlyMins: 0,
+            summaryHtml: `<span class="tag-warn">${workedMins}m worked — needs 1 hr (60m) minimum for Sunday OT</span>`
+          };
+        }
+        const otHrs = Math.floor(workedMins / 30) * 0.5;
+        return {
+          effectiveStatus: "Paid Sunday & OT",
+          dayCredit: 1.0,
+          otHours: otHrs,
+          lateMins: 0,
+          earlyMins: 0,
+          summaryHtml: `<span class="tag-ok">Paid Sunday (1.0d) + ${otHrs.toFixed(1)}h OT (${workedMins}m worked)</span>`
+        };
+      }
+
+      // Manual Shift handling
+      if (row.activeShift === "Manual") {
+        const mStart = parseHm(row.manualStart) ?? 8 * 60;
+        let mEnd = parseHm(row.manualEnd) ?? 18 * 60;
+        if (mEnd <= mStart) mEnd += 1440;
+        const mOtStart = mEnd + 60; // 1 hr buffer after manual shift end
+
+        const hasManualLate = row.manualLateHrs !== "" && row.manualLateHrs !== null && !Number.isNaN(parseFloat(row.manualLateHrs));
+        let lateMins = hasManualLate ? Math.max(0, Math.round(parseFloat(row.manualLateHrs) * 60)) : 0;
+        let otHours = 0;
+
+        if (inM !== null && outM !== null) {
+          let normIn = inM;
+          if (mEnd > 1440 && normIn < 12 * 60) normIn += 1440;
+          let normOut = outM;
+          if (normOut <= normIn) normOut += 1440;
+          if (mEnd > 1440 && normOut < 18 * 60) normOut += 1440;
+
+          if (!hasManualLate) {
+            lateMins = Math.max(0, normIn - mStart);
+          }
+          if (normOut >= mOtStart) {
+            otHours = 1.0 + Math.floor((normOut - mOtStart) / 30) * 0.5;
+          }
+        }
+
+        const isHd = row.status === "Half Day";
+        return {
+          effectiveStatus: isHd ? "Half Day" : "Present",
+          dayCredit: isHd ? 0.5 : 1.0,
+          otHours,
+          lateMins,
+          earlyMins: 0,
+          summaryHtml: `<span class="tag-info">Manual Shift (${row.manualStart || "08:00"}–${row.manualEnd || "18:00"})</span> &bull; ${isHd ? "0.5 Day" : "1.0 Day"} &bull; Late: ${lateMins}m (${(lateMins / 60).toFixed(2)}h) &bull; OT: ${otHours.toFixed(1)}h`
+        };
+      }
+
+      // Standard Shifts: Morning, Night, General
+      const sh = SHIFTS[row.activeShift] || SHIFTS.Morning;
+      const isNight = sh.key === "Night";
+
+      // If user explicitly picked Half Day without punches yet
+      if (row.status === "Half Day" && (inM === null || outM === null)) {
+        return {
+          effectiveStatus: "Half Day",
+          dayCredit: 0.5,
+          otHours: 0,
+          lateMins: 0,
+          earlyMins: 0,
+          summaryHtml: `<span class="tag-warn">Half Day (0.5 Day) — enter In &amp; Out to verify 4h minimum</span>`
+        };
+      }
+
+      if (inM === null || outM === null) {
+        return {
+          effectiveStatus: row.status,
+          dayCredit: 1.0,
+          otHours: 0,
+          lateMins: 0,
+          earlyMins: 0,
+          summaryHtml: `Enter In Punch &amp; Out Punch to compute Full/Half Day, Late &amp; OT`
+        };
+      }
+
+      let normIn = inM;
+      if (isNight && normIn < 12 * 60) normIn += 1440;
+
+      let normOut = outM;
+      if (normOut <= normIn) normOut += 1440;
+      if (isNight && normOut < 20 * 60) normOut += 1440;
+
+      const workedMins = normOut - normIn;
+
+      // Rule: Leaving early before completing 4 hours (240 mins) = Full Day Absent!
+      if (workedMins < 240) {
+        return {
+          effectiveStatus: "Absent",
+          dayCredit: 0,
+          otHours: 0,
+          lateMins: 0,
+          earlyMins: 0,
+          summaryHtml: `<span class="tag-bad">Only ${workedMins}m worked (&lt;4 hrs required for Half Day) &rarr; Counted as Absent</span>`
+        };
+      }
+
+      // Check Late Arrival Half-Day Rule:
+      // Morning: <= 10:00 AM is Full Day (08:01..10:00 adds late mins); >= 10:01 AM is Half Day (from 12:00 PM)
+      // Night:   <= 06:30 PM is Full Day (16:31..18:30 adds late mins); >= 06:31 PM is Half Day (from 08:30 PM)
+      // General: <= 11:30 AM is Full Day (09:31..11:30 adds late mins); >= 11:31 AM is Half Day (from 02:00 PM)
+      const isLateHalfDay = normIn > sh.lateCutoffMin;
+      const isEarlyLeaveHalfDay = !isLateHalfDay && normOut < sh.endMin; // Worked >= 240m but left before shift end
+
+      if (row.status === "Half Day" || isLateHalfDay || isEarlyLeaveHalfDay) {
+        let hdLateMins = 0;
+        let reason = "";
+        if (isLateHalfDay) {
+          hdLateMins = Math.max(0, normIn - sh.hdStartMin);
+          reason = `Late arrival after cutoff &rarr; Half Day (0.5d)`;
+        } else if (isEarlyLeaveHalfDay) {
+          reason = `Early leave (${workedMins}m worked &ge;4h) &rarr; Half Day (0.5d)`;
+        } else {
+          reason = `Half Day marked (${workedMins}m worked)`;
+        }
+        return {
+          effectiveStatus: "Half Day",
+          dayCredit: 0.5,
+          otHours: 0,
+          lateMins: hdLateMins,
+          earlyMins: 0,
+          summaryHtml: `<span class="tag-warn">${reason}</span>${hdLateMins > 0 ? ` &bull; <span class="tag-bad">HD Late: ${hdLateMins}m</span>` : ""}`
+        };
+      }
+
+      // Full Day Present
+      const lateMins = Math.max(0, normIn - sh.startMin);
+      let otHours = 0;
+      const parts = [`<span class="tag-ok">Full Day (1.0d)</span>`];
+
+      if (normOut >= sh.otStartMin) {
+        const extraBlocks = Math.floor((normOut - sh.otStartMin) / 30);
+        otHours = 1.0 + extraBlocks * 0.5;
+        parts.push(`<span class="tag-ok">OT: ${otHours.toFixed(1)}h (from ${sh.otStartStr})</span>`);
+      } else if (normOut > sh.endMin) {
+        parts.push(`<span class="tag-warn">Before ${sh.otStartStr} (0 OT)</span>`);
+      }
+
+      if (lateMins > 0) {
+        parts.push(`<span class="tag-bad">Late: ${lateMins}m (uses 120m grace)</span>`);
+      }
+
+      return {
+        effectiveStatus: "Present",
+        dayCredit: 1.0,
+        otHours,
+        lateMins,
+        earlyMins: 0,
+        summaryHtml: parts.join(" &bull; ")
+      };
+    }
+
+    function evaluateDayWithSandwich(idx) {
+      const row = cycleRows[idx];
+      const base = evaluateDayRaw(row);
+
+      if (row.isSun && (row.status === "Paid Sunday" || row.status === "Paid Sunday & OT")) {
+        const satAbsent = isDayEffectivelyAbsent(idx - 1);
+        const monAbsent = isDayEffectivelyAbsent(idx + 1);
+        if (satAbsent && monAbsent) {
+          return {
+            ...base,
+            effectiveStatus: "Unpaid Sunday",
+            dayCredit: 0,
+            summaryHtml: `<span class="tag-bad">Unpaid Sunday (0d) — Both Saturday &amp; Monday Absent</span>`
+          };
+        }
+      }
+      return base;
+    }
+
+    function renderSingleDayEditor() {
+      const container = document.getElementById("singleDayEditor");
+      const row = cycleRows[selectedIdx];
+      if (!row || !container) return;
+
+      document.getElementById("dayLogHeader").textContent = `Day Log: ${row.shortLabel}`;
+
+      const sh = SHIFTS[row.activeShift] || SHIFTS.Morning;
+      const isSwapped = row.activeShift !== row.regularShift;
+      const isOff = row.status === "Absent" || row.status === "Paid Sunday";
+      const isManual = row.activeShift === "Manual";
+
+      const badgeText = isManual
+        ? `Manual (${row.manualStart || "08:00"}–${row.manualEnd || "18:00"})`
+        : `${sh.badge}${isSwapped ? " • Changed" : ""}`;
+
+      const statusOptsHtml = STATUS_OPTIONS.map(
+        (opt) => `<option value="${opt.value}" ${row.status === opt.value ? "selected" : ""}>${opt.label}</option>`
+      ).join("");
+
+      const regShiftOptsHtml = Object.keys(SHIFTS).map(
+        (k) => `<option value="${k}" ${row.regularShift === k ? "selected" : ""}>${SHIFTS[k].label}</option>`
+      ).join("");
+
+      const order = ["Morning", "Night", "General", "Manual"];
+      const nextShiftKey = order[(order.indexOf(row.activeShift) + 1) % order.length];
+
+      const manualPanelHtml = isManual ? `
+        <div class="manual-box">
+          <label class="field-label" style="color:#fbbf24;">MANUAL SHIFT TIMINGS &amp; MANUAL LATE HOURS</label>
+          <div class="manual-grid-3">
+            <div>
+              <span style="font-size:10px;color:#94a3b8;display:block;margin-bottom:3px;">Shift Start</span>
+              <input type="time" value="${row.manualStart || "08:00"}" onchange="onManualFieldChange(${selectedIdx}, 'manualStart', this.value)" />
+            </div>
+            <div>
+              <span style="font-size:10px;color:#94a3b8;display:block;margin-bottom:3px;">Shift End</span>
+              <input type="time" value="${row.manualEnd || "18:00"}" onchange="onManualFieldChange(${selectedIdx}, 'manualEnd', this.value)" />
+            </div>
+            <div>
+              <span style="font-size:10px;color:#94a3b8;display:block;margin-bottom:3px;">Late (hrs)</span>
+              <input type="number" step="0.25" min="0" placeholder="0" value="${row.manualLateHrs ?? ""}" oninput="onManualFieldChange(${selectedIdx}, 'manualLateHrs', this.value)" />
+            </div>
+          </div>
+        </div>
+      ` : "";
+
+      container.innerHTML = `
+        <div class="day-card-inner">
+          <div class="day-card-top">
+            <div class="day-card-date">${row.shortLabel}</div>
+            <div class="shift-badge ${isSwapped || isManual ? "swapped" : ""}">
+              ${badgeText}
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">ATTENDANCE</label>
+            <select class="full-select" onchange="onDayStatusChange(${selectedIdx}, this.value)">
+              ${statusOptsHtml}
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">SHIFT SELECTION</label>
+            <select class="full-select" onchange="onRegularShiftChange(${selectedIdx}, this.value)">
+              ${regShiftOptsHtml}
+            </select>
+          </div>
+
+          ${manualPanelHtml}
+
+          <div class="field-group">
+            <label class="field-label">OPPOSITE / OVERRIDE SHIFT</label>
+            <button type="button" class="btn-change-shift" onclick="cycleActiveShift(${selectedIdx})">
+              &#8644; Change Shift (Switch to ${SHIFTS[nextShiftKey].label.split(" (")[0]})
+            </button>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">IN PUNCH</label>
+            <div class="punch-row">
+              <input type="time" value="${row.inTime}" ${isOff ? "disabled" : ""} onchange="onPunchInput(${selectedIdx}, 'inTime', this.value)" />
+              <button type="button" class="btn-now" ${isOff ? "disabled" : ""} onclick="stampNow(${selectedIdx}, 'inTime')">NOW</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">OUT PUNCH</label>
+            <div class="punch-row">
+              <input type="time" value="${row.outTime}" ${isOff ? "disabled" : ""} onchange="onPunchInput(${selectedIdx}, 'outTime', this.value)" />
+              <button type="button" class="btn-now" ${isOff ? "disabled" : ""} onclick="stampNow(${selectedIdx}, 'outTime')">NOW</button>
+            </div>
+          </div>
+
+          <div class="field-group" style="margin-bottom:0;">
+            <input type="text" class="full-input" placeholder="Note (e.g., urgent meeting, 8am-6pm shift)" value="${escapeHtml(row.note || "")}" oninput="onNoteInput(${selectedIdx}, this.value)" />
+          </div>
+
+          <div class="day-calc-strip" id="singleDaySummaryStrip"></div>
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderFullCycleTable() {
+      const tbody = document.getElementById("fullCycleTbody");
+      if (!tbody) return;
+      tbody.innerHTML = "";
+
+      cycleRows.forEach((row, idx) => {
+        const tr = document.createElement("tr");
+        if (idx === selectedIdx) tr.className = "active-row";
+        else if (row.isSun) tr.className = "sun-row";
+
+        const stHtml = STATUS_OPTIONS.map(
+          (o) => `<option value="${o.value}" ${row.status === o.value ? "selected" : ""}>${o.value || "-"}</option>`
+        ).join("");
+
+        const shHtml = Object.keys(SHIFTS).map(
+          (k) => `<option value="${k}" ${row.activeShift === k ? "selected" : ""}>${k}</option>`
+        ).join("");
+
+        const isOff = row.status === "Absent" || row.status === "Paid Sunday";
+
+        tr.innerHTML = `
+          <td style="white-space:nowrap; font-weight:700; cursor:pointer;" onclick="onSelectDateIndex(${idx})">${row.tableLabel}</td>
+          <td><select onchange="onDayStatusChange(${idx}, this.value)">${stHtml}</select></td>
+          <td><select onchange="onTableShiftChange(${idx}, this.value)">${shHtml}</select></td>
+          <td><input type="time" value="${row.inTime}" ${isOff ? "disabled" : ""} onchange="onPunchInput(${idx}, 'inTime', this.value)" /></td>
+          <td><input type="time" value="${row.outTime}" ${isOff ? "disabled" : ""} onchange="onPunchInput(${idx}, 'outTime', this.value)" /></td>
+          <td class="ot-cell" id="tbl_ot_${idx}">0.0</td>
+          <td class="late-cell" id="tbl_late_${idx}">-</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderAll() {
+      const dd = document.getElementById("dateSelectDropdown");
+      if (dd) {
+        dd.innerHTML = cycleRows
+          .map((r, i) => `<option value="${i}" ${i === selectedIdx ? "selected" : ""}>${r.ddmmyyyy} (${DAYS_SHORT[new Date(r.iso + "T00:00:00").getDay()]})</option>`)
+          .join("");
+      }
+      renderSingleDayEditor();
+      if (showFullCycle) renderFullCycleTable();
+      recalculate();
+    }
+
+    function onDayStatusChange(idx, val) {
+      selectedIdx = idx;
+      const row = cycleRows[idx];
+      row.status = val;
+      if (!val || val === "Absent" || val === "Paid Sunday") {
+        row.inTime = "";
+        row.outTime = "";
+      }
+      renderAll();
+      saveState();
+    }
+
+    function onRegularShiftChange(idx, val) {
+      selectedIdx = idx;
+      const row = cycleRows[idx];
+      row.regularShift = val;
+      row.activeShift = val;
+      renderAll();
+      saveState();
+    }
+
+    function cycleActiveShift(idx) {
+      selectedIdx = idx;
+      const row = cycleRows[idx];
+      const order = ["Morning", "Night", "General", "Manual"];
+      const nextIdx = (order.indexOf(row.activeShift) + 1) % order.length;
+      row.activeShift = order[nextIdx];
+      renderAll();
+      saveState();
+    }
+
+    function onManualFieldChange(idx, field, val) {
+      selectedIdx = idx;
+      cycleRows[idx][field] = val;
+      recalculate();
+      saveState();
+    }
+
+    function onTableShiftChange(idx, val) {
+      selectedIdx = idx;
+      cycleRows[idx].activeShift = val;
+      renderAll();
+      saveState();
+    }
+
+    function onPunchInput(idx, field, val) {
+      selectedIdx = idx;
+      const row = cycleRows[idx];
+      row[field] = val;
+      if (val && !row.status) {
+        row.status = row.isSun ? "Paid Sunday & OT" : "Present";
+      }
+      renderAll();
+      saveState();
+    }
+
+    function stampNow(idx, field) {
+      selectedIdx = idx;
+      const row = cycleRows[idx];
+      if (!row.status || row.status === "Absent" || row.status === "Paid Sunday") {
+        row.status = row.isSun ? "Paid Sunday & OT" : "Present";
+      }
+      row[field] = getCurrentHm();
+      renderAll();
+      saveState();
+    }
+
+    function onNoteInput(idx, val) {
+      cycleRows[idx].note = val;
+      saveState();
+    }
+
+    function onTopInputsChange() {
+      recalculate();
+      saveState();
+    }
+
+    function recalculate() {
+      const oneDaySalary = parseFloat(document.getElementById("oneDaySalaryInput").value) || 0;
+      const paidLeavesGiven = parseFloat(document.getElementById("paidLeavesInput").value) || 0;
+      const hourlyRate = oneDaySalary / 8;
+      const perMinRate = hourlyRate / 60;
+      const GRACE_POOL_MINS = 120;
+
+      let leavesLeft = paidLeavesGiven;
+      let leavesUsed = 0;
+
+      let cntPresent = 0;
+      let cntHalfDay = 0;
+      let cntPaidLeave = 0;
+      let cntPaidSun = 0;
+      let cntSunOt = 0;
+      let cntUnpaidAbs = 0;
+
+      let payableDays = 0;
+      let totalOtHours = 0;
+      let totalLateMins = 0;
+
+      cycleRows.forEach((row, idx) => {
+        const res = evaluateDayWithSandwich(idx);
+        let stripHtml = res.summaryHtml;
+
+        if (res.effectiveStatus === "Present") {
+          cntPresent += 1;
+          payableDays += 1.0;
+        } else if (res.effectiveStatus === "Half Day") {
+          cntHalfDay += 1;
+          payableDays += 0.5;
+          // If there is an unpaid 0.5 absence on Half Day and user has 0.5 Paid Leave left, cover it automatically!
+          if (leavesLeft >= 0.5) {
+            leavesLeft = Math.max(0, +(leavesLeft - 0.5).toFixed(2));
+            leavesUsed = +(leavesUsed + 0.5).toFixed(2);
+            cntPaidLeave += 0.5;
+            payableDays += 0.5;
+            stripHtml += ` &bull; <span class="tag-ok">0.5 PL applied (Full 1.0d paid)</span>`;
+          }
+        } else if (res.effectiveStatus === "Paid Sunday") {
+          cntPaidSun += 1;
+          payableDays += 1.0;
+        } else if (res.effectiveStatus === "Paid Sunday & OT") {
+          cntSunOt += 1;
+          payableDays += 1.0;
+        } else if (res.effectiveStatus === "Unpaid Sunday") {
+          cntUnpaidAbs += 1;
+        } else if (res.effectiveStatus === "Absent") {
+          if (leavesLeft >= 1) {
+            leavesLeft = Math.max(0, +(leavesLeft - 1).toFixed(2));
+            leavesUsed = +(leavesUsed + 1).toFixed(2);
+            cntPaidLeave += 1;
+            payableDays += 1.0;
+            stripHtml = `<span class="tag-ok">Absent &bull; Covered by Paid Leave (-1.0)</span>`;
+          } else if (leavesLeft >= 0.5) {
+            leavesLeft = Math.max(0, +(leavesLeft - 0.5).toFixed(2));
+            leavesUsed = +(leavesUsed + 0.5).toFixed(2);
+            cntPaidLeave += 0.5;
+            payableDays += 0.5;
+            stripHtml = `<span class="tag-warn">Absent &bull; 0.5 Paid Leave used (0.5d unpaid)</span>`;
+          } else {
+            cntUnpaidAbs += 1;
+            stripHtml = `<span class="tag-bad">Absent &bull; Unpaid (0 Paid Leaves left)</span>`;
+          }
+        }
+
+        totalOtHours += res.otHours;
+        totalLateMins += res.lateMins;
+
+        if (idx === selectedIdx) {
+          const strip = document.getElementById("singleDaySummaryStrip");
+          if (strip) strip.innerHTML = stripHtml;
+        }
+
+        const tblOt = document.getElementById(`tbl_ot_${idx}`);
+        if (tblOt) tblOt.textContent = res.otHours > 0 ? res.otHours.toFixed(1) : "0.0";
+
+        const tblLate = document.getElementById(`tbl_late_${idx}`);
+        if (tblLate) {
+          tblLate.textContent = res.lateMins > 0 ? `${res.lateMins}m` : "-";
+        }
+      });
+
+      const graceUsedMins = Math.min(GRACE_POOL_MINS, totalLateMins);
+      const graceRemainingMins = Math.max(0, GRACE_POOL_MINS - totalLateMins);
+      const chargeableMins = Math.max(0, totalLateMins - GRACE_POOL_MINS);
+      const chargeableHours = chargeableMins / 60;
+
+      const basePay = Math.round(payableDays * oneDaySalary);
+      const otPay = Math.round(totalOtHours * hourlyRate);
+      const lateDed = Math.round(chargeableMins * perMinRate);
+      const netSalary = Math.max(0, basePay + otPay - lateDed);
+
+      document.getElementById("heroNetSalary").textContent = `₹${netSalary.toLocaleString("en-IN")}`;
+      document.getElementById("heroFormula").textContent =
+        `Base ₹${basePay.toLocaleString("en-IN")} + OT ₹${otPay.toLocaleString("en-IN")} − Late ₹${lateDed.toLocaleString("en-IN")}`;
+
+      document.getElementById("miniPayableDays").textContent = payableDays.toFixed(1);
+      document.getElementById("miniLeavesLeft").textContent =
+        `${leavesLeft.toFixed(1).replace(/\.0$/, "")} / ${paidLeavesGiven.toFixed(1).replace(/\.0$/, "")}`;
+      document.getElementById("miniTotalOt").textContent = `${totalOtHours.toFixed(1)} hrs`;
+
+      document.getElementById("statAttDays").textContent = `${payableDays.toFixed(1)} Days`;
+      document.getElementById("statAttCounts").textContent =
+        `${cntPresent} P • ${cntHalfDay} HD • ${cntPaidLeave.toFixed(1).replace(/\.0$/, "")} PL • ${cntPaidSun} Sun • ${cntSunOt} Sun+OT • ${cntUnpaidAbs} Abs`;
+
+      document.getElementById("statLeavesLeftBig").textContent =
+        `${leavesLeft.toFixed(1).replace(/\.0$/, "")} Left`;
+      document.getElementById("statLeavesDetail").textContent =
+        `${leavesUsed.toFixed(1).replace(/\.0$/, "")} used of ${paidLeavesGiven.toFixed(1).replace(/\.0$/, "")} given (covers Absent)`;
+
+      document.getElementById("statOtHoursBig").textContent = `${totalOtHours.toFixed(1)} hrs`;
+      document.getElementById("statOtPaySub").textContent =
+        `+₹${otPay.toLocaleString("en-IN")} OT Pay (₹${hourlyRate.toFixed(2).replace(/\.00$/, "")}/hr)`;
+
+      const graceBigEl = document.getElementById("statGraceLeftBig");
+      const graceFillEl = document.getElementById("graceBarFill");
+      if (graceRemainingMins > 0) {
+        graceBigEl.textContent = `${graceRemainingMins}m Left`;
+        graceBigEl.className = graceRemainingMins <= 30 ? "stat-big c-amber" : "stat-big c-cyan";
+      } else {
+        graceBigEl.textContent = `0m Left (+${chargeableMins}m over)`;
+        graceBigEl.className = "stat-big c-red";
+      }
+      if (graceFillEl) {
+        const pct = Math.round((graceRemainingMins / GRACE_POOL_MINS) * 100);
+        graceFillEl.style.width = `${pct}%`;
+        graceFillEl.className = "grace-bar-fill" + (graceRemainingMins === 0 ? " over" : (graceRemainingMins <= 30 ? " warn" : ""));
+      }
+      document.getElementById("statGraceSub").textContent =
+        `${graceUsedMins}m used of 120m free buffer (OT separate)`;
+
+      document.getElementById("statLateDedBig").textContent = `₹${lateDed.toLocaleString("en-IN")}`;
+      document.getElementById("statLateDedSub").textContent =
+        `${chargeableMins}m chargeable after 120m grace`;
+
+      document.getElementById("statLateHoursBig").textContent = `${chargeableHours.toFixed(2)} hrs`;
+      document.getElementById("statLateMinsSub").textContent =
+        `Total late: ${totalLateMins}m • OT separate`;
+    }
+
+    function downloadFullPdf() {
+      const btn = document.getElementById("pdfDownloadBtn");
+      const origBtnText = btn ? btn.innerHTML : "";
+      if (btn) btn.innerHTML = "Generating PDF...";
+
+      try {
+        const oneDaySalary = parseFloat(document.getElementById("oneDaySalaryInput").value) || 0;
+        const paidLeavesGiven = parseFloat(document.getElementById("paidLeavesInput").value) || 0;
+        const hourlyRate = oneDaySalary / 8;
+        const perMinRate = hourlyRate / 60;
+        const GRACE_POOL_MINS = 120;
+        const cycleLabel = document.getElementById("cycleRangeLabel").textContent || "";
+
+        let leavesLeft = paidLeavesGiven;
+        let leavesUsed = 0;
+        let cntPresent = 0, cntHalfDay = 0, cntPaidLeave = 0, cntPaidSun = 0, cntSunOt = 0, cntUnpaidAbs = 0, cntUnmarked = 0;
+        let payableDays = 0, totalOtHours = 0, totalLateMins = 0;
+
+        const pdfRows = cycleRows.map((row, idx) => {
+          const res = evaluateDayWithSandwich(idx);
+          let remark = "";
+
+          if (res.effectiveStatus === "Present") {
+            cntPresent += 1;
+            payableDays += 1.0;
+            remark = row.activeShift === "Manual"
+              ? `Manual (${row.manualStart}-${row.manualEnd})`
+              : (row.activeShift !== row.regularShift ? `Swapped to ${row.activeShift}` : "Full Day");
+          } else if (res.effectiveStatus === "Half Day") {
+            cntHalfDay += 1;
+            payableDays += 0.5;
+            remark = "Half Day (0.5d)";
+            if (leavesLeft >= 0.5) {
+              leavesLeft = Math.max(0, +(leavesLeft - 0.5).toFixed(2));
+              leavesUsed = +(leavesUsed + 0.5).toFixed(2);
+              cntPaidLeave += 0.5;
+              payableDays += 0.5;
+              remark += " + 0.5 PL";
+            }
+          } else if (res.effectiveStatus === "Paid Sunday") {
+            cntPaidSun += 1;
+            payableDays += 1.0;
+            remark = "Paid Week-Off";
+          } else if (res.effectiveStatus === "Paid Sunday & OT") {
+            cntSunOt += 1;
+            payableDays += 1.0;
+            remark = `Sun Paid + ${res.otHours.toFixed(1)}h OT`;
+          } else if (res.effectiveStatus === "Unpaid Sunday") {
+            cntUnpaidAbs += 1;
+            remark = "Unpaid Sun (Sat & Mon Abs)";
+          } else if (res.effectiveStatus === "Absent") {
+            if (leavesLeft >= 1) {
+              leavesLeft = Math.max(0, +(leavesLeft - 1).toFixed(2));
+              leavesUsed = +(leavesUsed + 1).toFixed(2);
+              cntPaidLeave += 1;
+              payableDays += 1.0;
+              remark = "Paid Leave used (-1)";
+            } else if (leavesLeft >= 0.5) {
+              leavesLeft = Math.max(0, +(leavesLeft - 0.5).toFixed(2));
+              leavesUsed = +(leavesUsed + 0.5).toFixed(2);
+              cntPaidLeave += 0.5;
+              payableDays += 0.5;
+              remark = "0.5 PL used (0.5d Abs)";
+            } else {
+              cntUnpaidAbs += 1;
+              remark = "Unpaid Absent";
+            }
+          } else {
+            cntUnmarked += 1;
+            remark = "Not Marked";
+          }
+
+          if (row.note) remark = `${remark} | ${row.note}`;
+
+          totalOtHours += res.otHours;
+          totalLateMins += res.lateMins;
+
+          return {
+            date: row.tableLabel,
+            status: res.effectiveStatus || "Not Marked",
+            shift: !row.status || row.status === "Paid Sunday" || row.status === "Absent" ? "-" : row.activeShift,
+            inTime: row.inTime || "-",
+            outTime: row.outTime || "-",
+            ot: res.otHours.toFixed(1),
+            late: res.lateMins > 0 ? `${res.lateMins}m` : "-",
+            remark
+          };
+        });
+
+        const graceUsedMins = Math.min(GRACE_POOL_MINS, totalLateMins);
+        const graceRemainingMins = Math.max(0, GRACE_POOL_MINS - totalLateMins);
+        const chargeableMins = Math.max(0, totalLateMins - GRACE_POOL_MINS);
+
+        const basePay = Math.round(payableDays * oneDaySalary);
+        const otPay = Math.round(totalOtHours * hourlyRate);
+        const lateDed = Math.round(chargeableMins * perMinRate);
+        const netSalary = Math.max(0, basePay + otPay - lateDed);
+
+        const jsPdfLib = window.jspdf && window.jspdf.jsPDF;
+        if (!jsPdfLib) {
+          window.print();
+          if (btn) btn.innerHTML = origBtnText;
+          return;
+        }
+
+        const doc = new jsPdfLib({ unit: "pt", format: "a4" });
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        let y = 34;
+
+        function ensureSpace(need) {
+          if (y + need > pageH - 34) {
+            doc.addPage();
+            y = 34;
+          }
+        }
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(16);
+        doc.text("Self Attendance & OT — Monthly Summary Report", 32, y);
+        y += 16;
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9.5);
+        doc.setTextColor(75);
+        doc.text(`Pay Cycle: ${cycleLabel}  |  1-Day Salary: Rs.${oneDaySalary}  |  Hourly Rate: Rs.${hourlyRate.toFixed(2)}/hr`, 32, y);
+        doc.setTextColor(0);
+        y += 16;
+
+        doc.setFillColor(241, 245, 249);
+        doc.roundedRect(32, y, pageW - 64, 74, 4, 4, "F");
+        y += 15;
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10.5);
+        doc.text(`Estimated Net Salary: Rs.${netSalary.toLocaleString("en-IN")}   (Base Rs.${basePay.toLocaleString("en-IN")} + OT Rs.${otPay.toLocaleString("en-IN")} - Late Rs.${lateDed.toLocaleString("en-IN")})`, 40, y);
+        y += 15;
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9.2);
+        doc.text(`Payable Days: ${payableDays.toFixed(1)}  (${cntPresent} Full, ${cntHalfDay} Half-Day, ${cntPaidLeave} PL, ${cntPaidSun} Paid Sun, ${cntSunOt} Sun+OT, ${cntUnpaidAbs} Abs)`, 40, y);
+        y += 14;
+        doc.text(`Paid Leaves: ${paidLeavesGiven} Given, ${leavesUsed.toFixed(1)} Used, ${leavesLeft.toFixed(1)} Left   |   Total OT: ${totalOtHours.toFixed(1)} hrs (+Rs.${otPay.toLocaleString("en-IN")})`, 40, y);
+        y += 14;
+        doc.text(`120-Min Grace: ${graceUsedMins}m Used, ${graceRemainingMins}m Left   |   Total Late: ${totalLateMins}m   |   Chargeable: ${chargeableMins}m (-Rs.${lateDed.toLocaleString("en-IN")})`, 40, y);
+        y += 22;
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(11);
+        doc.text("Daily Attendance & OT Log (26th to 25th)", 32, y);
+        y += 13;
+
+        const cols = [
+          { title: "Date", x: 32 },
+          { title: "Status", x: 96 },
+          { title: "Shift", x: 180 },
+          { title: "In", x: 228 },
+          { title: "Out", x: 264 },
+          { title: "OT", x: 300 },
+          { title: "Late", x: 330 },
+          { title: "Remarks / Notes", x: 366 }
+        ];
+
+        doc.setFillColor(226, 232, 240);
+        doc.rect(30, y - 10, pageW - 60, 15, "F");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        cols.forEach((c) => doc.text(c.title, c.x + 2, y));
+        y += 13;
+        doc.setFont("helvetica", "normal");
+
+        pdfRows.forEach((r) => {
+          ensureSpace(15);
+          doc.setFontSize(8.2);
+          doc.text(String(r.date), cols[0].x + 2, y);
+          doc.text(String(r.status), cols[1].x + 2, y);
+          doc.text(String(r.shift), cols[2].x + 2, y);
+          doc.text(String(r.inTime), cols[3].x + 2, y);
+          doc.text(String(r.outTime), cols[4].x + 2, y);
+          doc.text(String(r.ot), cols[5].x + 2, y);
+          doc.text(String(r.late), cols[6].x + 2, y);
+          doc.text(String(r.remark).slice(0, 40), cols[7].x + 2, y);
+          doc.setDrawColor(232, 235, 240);
+          doc.line(30, y + 3.5, pageW - 30, y + 3.5);
+          y += 14.5;
+        });
+
+        const cleanName = cycleLabel.replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+        const filename = `Self_Attendance_${cleanName || "Monthly_Report"}.pdf`;
+
+        // Use datauristring / save fallback for maximum Android WebView & browser compatibility
+        const dataUri = doc.output("datauristring");
+        const link = document.createElement("a");
+        link.href = dataUri;
+        link.download = filename;
+        link.target = "_blank";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } catch (err) {
+        window.print();
+      } finally {
+        if (btn) {
+          setTimeout(() => { btn.innerHTML = origBtnText; }, 800);
+        }
+      }
+    }
+
+    updateLiveClock();
+    setInterval(updateLiveClock, 1000);
+    initCycle(true);
+  </script>
+</body>
+</html>
